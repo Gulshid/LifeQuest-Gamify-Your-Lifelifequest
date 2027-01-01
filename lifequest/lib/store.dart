@@ -1,8 +1,11 @@
+import 'catalog.dart';
 import 'progress.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
+
+part 'economy.dart';
 
 String day(DateTime d) =>
     DateTime(d.year, d.month, d.day).toIso8601String().substring(0, 10);
@@ -40,7 +43,7 @@ class Store extends GeneratedDatabase {
             ),
       );
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override
@@ -56,6 +59,7 @@ class Store extends GeneratedDatabase {
         'CREATE TABLE events(quest INTEGER,due TEXT,state TEXT,changed TEXT,PRIMARY KEY(quest,due))',
       );
       await createRewards();
+      await _createEconomy();
     },
     onUpgrade: (_, from, to) async {
       if (from < 2) {
@@ -64,6 +68,9 @@ class Store extends GeneratedDatabase {
           "INSERT INTO rewards SELECT e.quest,e.due,q.title,'Earlier quests',?,e.changed FROM events e JOIN quests q ON q.id=e.quest WHERE e.state='Done'",
           [Progress.reward],
         );
+      }
+      if (from < 3) {
+        await _createEconomy();
       }
     },
   );
@@ -118,6 +125,10 @@ class Store extends GeneratedDatabase {
       await customStatement(
         "INSERT OR IGNORE INTO rewards SELECT id,?,title,COALESCE((SELECT skill FROM hero WHERE id=1),'Other'),?,? FROM quests WHERE id=?",
         [date, Progress.reward, now, id],
+      );
+      await customStatement(
+        "INSERT OR IGNORE INTO strikes SELECT quest,due,date(due,'-6 days','weekday 1') FROM rewards WHERE quest=? AND due=?",
+        [id, date],
       );
     } else {
       await customStatement('DELETE FROM rewards WHERE quest=? AND due=?', [
