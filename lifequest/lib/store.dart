@@ -1,3 +1,4 @@
+import 'progress.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
@@ -39,7 +40,7 @@ class Store extends GeneratedDatabase {
             ),
       );
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override
@@ -54,7 +55,24 @@ class Store extends GeneratedDatabase {
       await customStatement(
         'CREATE TABLE events(quest INTEGER,due TEXT,state TEXT,changed TEXT,PRIMARY KEY(quest,due))',
       );
+      await createRewards();
     },
+    onUpgrade: (_, from, to) async {
+      if (from < 2) {
+        await createRewards();
+        await customStatement(
+          "INSERT INTO rewards SELECT e.quest,e.due,q.title,'Earlier quests',?,e.changed FROM events e JOIN quests q ON q.id=e.quest WHERE e.state='Done'",
+          [Progress.reward],
+        );
+      }
+    },
+  );
+  Future<void> createRewards() => customStatement(
+    'CREATE TABLE rewards(quest INTEGER,due TEXT,title TEXT,skill TEXT,points INTEGER,earned TEXT,PRIMARY KEY(quest,due))',
+  );
+  Future<Progress> progress(DateTime now) async => Progress(
+    await rows('SELECT * FROM rewards ORDER BY earned DESC,quest DESC'),
+    now,
   );
   Future<void> hero(String name, String skill, int avatar) => customStatement(
     'INSERT OR REPLACE INTO hero VALUES (1,?,?,?)',
@@ -77,17 +95,37 @@ class Store extends GeneratedDatabase {
         );
   Future<void> archive(int id) =>
       customStatement('UPDATE quests SET archived=1 WHERE id=?', [id]);
-  Future<void> mark(int id, String date, String? state) => state == null
-      ? customStatement('DELETE FROM events WHERE quest=? AND due=?', [
-          id,
-          date,
-        ])
-      : customStatement('INSERT OR REPLACE INTO events VALUES(?,?,?,?)', [
-          id,
-          date,
-          state,
-          DateTime.now().toUtc().toIso8601String(),
-        ]);
+  Future<void> mark(
+    int id,
+    String date,
+    String? state,
+  ) => transaction(() async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    if (state == null) {
+      await customStatement('DELETE FROM events WHERE quest=? AND due=?', [
+        id,
+        date,
+      ]);
+    } else {
+      await customStatement('INSERT OR REPLACE INTO events VALUES(?,?,?,?)', [
+        id,
+        date,
+        state,
+        now,
+      ]);
+    }
+    if (state == 'Done') {
+      await customStatement(
+        "INSERT OR IGNORE INTO rewards SELECT id,?,title,COALESCE((SELECT skill FROM hero WHERE id=1),'Other'),?,? FROM quests WHERE id=?",
+        [date, Progress.reward, now, id],
+      );
+    } else {
+      await customStatement('DELETE FROM rewards WHERE quest=? AND due=?', [
+        id,
+        date,
+      ]);
+    }
+  });
   Future<List<RowData>> rows(String sql) async =>
       (await customSelect(sql).get()).map((r) => r.data).toList();
   Future<List<Quest>> quests() async => (await rows(
