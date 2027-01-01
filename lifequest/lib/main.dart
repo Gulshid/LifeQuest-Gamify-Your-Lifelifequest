@@ -1,3 +1,4 @@
+import 'progress.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'store.dart';
 import 'reminders.dart';
 part 'editor.dart';
+part 'stats.dart';
 
 const pine = Color(0xff123e37),
     mint = Color(0xffc4f586),
@@ -67,6 +69,7 @@ class Home extends ConsumerStatefulWidget {
 
 class _Home extends ConsumerState<Home> {
   RowData? hero;
+  late Progress stats;
   List<Quest> quests = [];
   Map<int, String> states = {};
   bool loading = true;
@@ -97,10 +100,12 @@ class _Home extends ConsumerState<Home> {
     final now = DateTime.now();
     final h = (await store.rows('SELECT * FROM hero')).firstOrNull;
     final list = await store.quests();
+    final report = await store.progress(now);
     final marks = await store.states(day(now));
     if (!mounted) return;
     setState(() {
       date = now;
+      stats = report;
       hero = h;
       quests = list;
       states = marks;
@@ -124,10 +129,16 @@ class _Home extends ConsumerState<Home> {
   }
 
   Future<void> mark(Quest q, String? state) async {
+    final before = stats;
     await store.mark(q.id, day(date), state);
     await refresh();
-    if (mounted && state == 'Done') {
-      toast(context, 'Quest complete! Your hero celebrates.');
+    if (mounted && stats.xp > before.xp) {
+      toast(
+        context,
+        stats.level > before.level
+            ? 'Level up! Level ${stats.level}  •  +20 XP'
+            : '+20 XP  •  Quest complete',
+      );
     }
   }
 
@@ -157,9 +168,10 @@ class _Home extends ConsumerState<Home> {
             icon: Icon(Icons.shield_outlined),
             label: 'Hero',
           ),
+          NavigationDestination(icon: Icon(Icons.insights), label: 'Progress'),
         ],
       ),
-      floatingActionButton: tab == 2
+      floatingActionButton: tab >= 2
           ? null
           : FloatingActionButton.extended(
               backgroundColor: pine,
@@ -169,7 +181,9 @@ class _Home extends ConsumerState<Home> {
               label: const Text('New quest'),
             ),
       body: SafeArea(
-        child: tab == 2
+        child: tab == 3
+            ? StatsView(stats)
+            : tab == 2
             ? Profile(
                 initial: hero,
                 saved: () async {
@@ -216,7 +230,7 @@ class _Home extends ConsumerState<Home> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    hero!['skill'].toString().toUpperCase(),
+                                    "LV ${stats.level}  ·  ${hero!['skill']}",
                                     style: const TextStyle(
                                       color: mint,
                                       letterSpacing: 2,
