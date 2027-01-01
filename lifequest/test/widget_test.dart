@@ -62,6 +62,10 @@ void main() {
     await t.tap(find.byTooltip('Complete'));
     await t.pumpAndSettle();
     expect(find.text('1 of 1 complete today'), findsOneWidget);
+    await t.tap(find.text('Progress'));
+    await t.pumpAndSettle();
+    expect(find.text('20 XP earned'), findsOneWidget);
+    expect(find.text('80 XP to level 2'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await store.close();
   });
