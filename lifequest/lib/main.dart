@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData;
+
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'catalog.dart';
 import 'progress.dart';
@@ -7,10 +10,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'store.dart';
 import 'reminders.dart';
+
 part 'editor.dart';
 part 'stats.dart';
 part 'cloud.dart';
 part 'arena.dart';
+part 'social.dart';
 
 const pine = Color(0xff123e37),
     mint = Color(0xffc4f586),
@@ -260,10 +265,28 @@ class _Home extends ConsumerState<Home> {
                         ),
                       ),
                       const Spacer(),
-                      Text(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatMediumDate(date),
+                      Flexible(
+                        flex: 3,
+                        child: Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(date),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Social',
+                        icon: const Icon(Icons.groups_rounded, color: pine),
+                        onPressed: () {
+                          final source = store;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SocialPage(source, refresh),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
