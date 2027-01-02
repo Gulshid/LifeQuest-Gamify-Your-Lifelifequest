@@ -18,7 +18,21 @@ class _Profile extends ConsumerState<Profile> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const SizedBox(height: 22),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.cloud_outlined),
+              label: const Text('Cloud saves'),
+              onPressed: () {
+                final store = ref.read(db);
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CloudPanel(store, widget.saved),
+                  ),
+                );
+              },
+            ),
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: CircleAvatar(

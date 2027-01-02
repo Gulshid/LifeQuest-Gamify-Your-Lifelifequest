@@ -1,3 +1,4 @@
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'catalog.dart';
 import 'progress.dart';
 import 'dart:async';
@@ -8,6 +9,7 @@ import 'store.dart';
 import 'reminders.dart';
 part 'editor.dart';
 part 'stats.dart';
+part 'cloud.dart';
 part 'arena.dart';
 
 const pine = Color(0xff123e37),
@@ -27,7 +29,20 @@ final router = GoRouter(
     GoRoute(path: '/quest', builder: (_, s) => Editor(s.extra as Quest?)),
   ],
 );
-void main() => runApp(const ProviderScope(child: LifeQuest()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (endpoint.startsWith('https://') && publicKey.isNotEmpty) {
+    try {
+      client = (await sb.Supabase.initialize(
+        url: endpoint,
+        publishableKey: publicKey,
+      )).client;
+    } catch (_) {
+      client = null;
+    }
+  }
+  runApp(const ProviderScope(child: LifeQuest()));
+}
 
 class LifeQuest extends StatelessWidget {
   const LifeQuest({super.key});
@@ -85,11 +100,19 @@ class _Home extends ConsumerState<Home> {
   @override
   void initState() {
     super.initState();
-    refresh();
-    timer = Timer.periodic(const Duration(seconds: 20), (_) {
+    refresh().then((_) {
+      if (mounted) cloud.run(store, refresh);
+    });
+    timer = Timer.periodic(const Duration(seconds: 20), (tick) {
+      if (tick.tick % 3 == 0) cloud.run(store, refresh);
       if (day(date) != day(DateTime.now())) refresh();
     });
-    listener = AppLifecycleListener(onResume: refresh);
+    listener = AppLifecycleListener(
+      onResume: () {
+        refresh();
+        cloud.run(store, refresh);
+      },
+    );
   }
 
   @override
@@ -100,6 +123,7 @@ class _Home extends ConsumerState<Home> {
   }
 
   Future<void> refresh() async {
+    if (!mounted) return;
     final now = DateTime.now();
     final h = (await store.rows('SELECT * FROM hero')).firstOrNull;
     final list = await store.quests();

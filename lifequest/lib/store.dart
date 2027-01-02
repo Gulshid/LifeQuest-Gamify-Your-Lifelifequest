@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:collection/collection.dart';
 import 'catalog.dart';
 import 'progress.dart';
 import 'package:drift/drift.dart';
@@ -6,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 
 part 'economy.dart';
+part 'sync.dart';
 
 String day(DateTime d) =>
     DateTime(d.year, d.month, d.day).toIso8601String().substring(0, 10);
@@ -43,7 +46,7 @@ class Store extends GeneratedDatabase {
             ),
       );
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override
@@ -60,6 +63,7 @@ class Store extends GeneratedDatabase {
       );
       await createRewards();
       await _createEconomy();
+      await _cloudTables();
     },
     onUpgrade: (_, from, to) async {
       if (from < 2) {
@@ -69,6 +73,7 @@ class Store extends GeneratedDatabase {
           [Progress.reward],
         );
       }
+      if (from < 4) await _cloudTables();
       if (from < 3) {
         await _createEconomy();
       }
