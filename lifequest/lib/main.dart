@@ -31,13 +31,24 @@ final router = GoRouter(
 );
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (endpoint.startsWith('https://') && publicKey.isNotEmpty) {
+  if (endpoint.trim().isEmpty || publicKey.trim().isEmpty) {
+    startupIssue =
+        'Missing ${[if (endpoint.trim().isEmpty) "SUPABASE_URL", if (publicKey.trim().isEmpty) "SUPABASE_PUBLISHABLE_KEY"].join(" and ")}. Stop Flutter and run bash run-cloud.sh from the project folder.';
+  } else if (!endpoint.trim().startsWith('https://') ||
+      (Uri.tryParse(endpoint.trim())?.host ?? '').isEmpty) {
+    startupIssue = 'Check SUPABASE_URL. Use the HTTPS project URL.';
+  } else if (publicKey.trim().startsWith('sb_secret_')) {
+    startupIssue =
+        'Remove the secret key and use a publishable key. Rotate any exposed secret.';
+  } else {
     try {
       client = (await sb.Supabase.initialize(
-        url: endpoint,
-        publishableKey: publicKey,
+        url: endpoint.trim(),
+        publishableKey: publicKey.trim(),
       )).client;
-    } catch (_) {
+    } catch (error) {
+      startupIssue =
+          'Supabase startup failed (${error.runtimeType}). Check your project URL and key, then restart the app.';
       client = null;
     }
   }

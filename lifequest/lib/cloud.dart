@@ -2,20 +2,21 @@ part of 'main.dart';
 
 const endpoint = String.fromEnvironment('SUPABASE_URL');
 const publicKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+String startupIssue = 'Cloud setup unavailable.';
 sb.SupabaseClient? client;
 final cloud = CloudController();
 
 class CloudController extends ChangeNotifier {
   String message = 'Guest mode • saved on this device';
   bool working = false;
-  Future<void> run(
+  Future<bool> run(
     Store store,
     Future<void> Function() refresh, {
     bool link = false,
   }) async {
     final api = client;
     final user = api?.auth.currentUser;
-    if (working || api == null || user == null) return;
+    if (working || api == null || user == null) return false;
     working = true;
     try {
       final info = await store.linkInfo();
@@ -23,7 +24,7 @@ class CloudController extends ChangeNotifier {
         message = info['owner'] == null
             ? 'Review local data before linking.'
             : 'This save belongs to another account.';
-        return;
+        return false;
       }
       message = 'Syncing…';
       notifyListeners();
@@ -43,9 +44,11 @@ class CloudController extends ChangeNotifier {
           ? 'Synced at ${clock(DateTime.now().hour * 60 + DateTime.now().minute)}'
           : '$rejected purchase(s) reversed due to a balance conflict.';
       await refresh();
+      return rejected == 0 && api.auth.currentUser?.id == user.id;
     } catch (_) {
       message =
           'Sync paused. Your data is local. Check internet, sign-in and SQL setup, then retry.';
+      return false;
     } finally {
       working = false;
       notifyListeners();
@@ -97,6 +100,10 @@ class _Panel extends State<CloudPanel> {
         );
       }
       if (mounted) password.clear();
+      if (mounted && mode != 'out' && api.currentUser != null) {
+        cloud.message = 'Signed in. Review your save to sync.';
+        await connect();
+      }
     } on sb.AuthException catch (e) {
       notice = e.message;
     } catch (_) {
@@ -109,6 +116,7 @@ class _Panel extends State<CloudPanel> {
   Future<void> connect() async {
     final uid = client!.auth.currentUser!.id;
     final info = await widget.store.linkInfo();
+    if (!mounted || client?.auth.currentUser?.id != uid) return;
     if (info['owner'] == null) {
       final data = await widget.store.transaction(widget.store.snapshot);
       if (!mounted) return;
@@ -137,7 +145,10 @@ class _Panel extends State<CloudPanel> {
         return;
       }
     }
-    await cloud.run(widget.store, widget.reload, link: true);
+    await finishCloudSync(
+      context,
+      cloud.run(widget.store, widget.reload, link: true),
+    );
   }
 
   @override
@@ -160,9 +171,7 @@ class _Panel extends State<CloudPanel> {
               ),
               const SizedBox(height: 14),
               if (client == null)
-                const Text(
-                  'Offline mode is active. Configure Supabase using PHASE-5.md and restart to enable cloud saves.',
-                )
+                Text(startupIssue)
               else if (user == null) ...[
                 const Text(
                   'Sign in to restore or link a save. Guest play works offline.',
@@ -215,4 +224,15 @@ class _Panel extends State<CloudPanel> {
       );
     },
   );
+}
+
+/// Only user-initiated sync closes the account route.
+Future<void> finishCloudSync(BuildContext context, Future<bool> result) async {
+  final success = await result;
+  if (!success ||
+      !context.mounted ||
+      ModalRoute.of(context)?.isCurrent != true) {
+    return;
+  }
+  Navigator.of(context).pop();
 }
